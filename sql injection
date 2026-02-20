@@ -1,0 +1,85 @@
+import requests
+import sys
+import time
+import random
+from urllib.parse import urljoin
+
+# Random User-Agents to mimic different browsers
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Firefox/119.0",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Mobile/15E148 Safari/604.1"
+]
+
+ERROR_SIGNATURES = [
+    "you have an error in your sql syntax",
+    "warning: mysql",
+    "unclosed quotation mark",
+    "sqlstate",
+    "syntax error",
+    "ora-",
+    "fatal error"
+]
+
+# Set a proxy if you want to mask your IP (e.g., Tor: "http://127.0.0.1:9050")
+PROXIES = {
+    # "http": "http://127.0.0.1:8080",
+    # "https": "http://127.0.0.1:8080"
+}
+
+def load_payloads(filename):
+    try:
+        with open(filename, "r") as f:
+            return f.read().splitlines()
+    except FileNotFoundError:
+        return []
+
+def is_vulnerable(response_text):
+    for error in ERROR_SIGNATURES:
+        if error.lower() in response_text.lower():
+            return True
+    return False
+
+def scan_url(target_url, payloads):
+    vulnerable_found = False
+    
+    for payload in payloads:
+        test_url = target_url + payload
+        headers = {'User-Agent': random.choice(USER_AGENTS)}
+
+        try:
+            # Use a session to handle cookies if necessary
+            response = requests.get(test_url, headers=headers, proxies=PROXIES, timeout=10)
+
+            if is_vulnerable(response.text):
+                with open("confirmed_vulnerabilities.txt", "a") as results:
+                    results.write(f"[!] Vulnerable: {test_url}\n")
+                vulnerable_found = True
+
+            # Stealth: Add random delay (jitter) between 1 and 3 seconds
+            time.sleep(random.uniform(1.0, 3.0))
+
+        except requests.exceptions.RequestException:
+            pass # Stay quiet on connection errors
+
+    return vulnerable_found
+
+def main():
+    target_url = input("Enter target URL: ")
+    payloads = load_payloads("payloads.txt")
+    
+    if not payloads:
+        print("[-] No payloads found. Check payloads.txt")
+        return
+
+    print(f"[*] Starting quiet scan on {target_url}...")
+    result = scan_url(target_url, payloads)
+    
+    if result:
+        print("[+] Scan complete. Findings recorded in confirmed_vulnerabilities.txt")
+    else:
+        print("[-] Scan complete. No immediate vulnerabilities detected.")
+
+if __name__ == "__main__":
+    main()
